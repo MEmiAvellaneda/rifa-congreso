@@ -115,6 +115,8 @@ function ownerMap() {
   return map;
 }
 
+// Saca caracteres invisibles (los que vienen al copiar de WhatsApp) y espacios de más
+const cleanName = (name) => String(name || '').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD]/g, '').replace(/\s+/g, ' ').trim();
 const studentName = (id) => (id && state.students[id] ? state.students[id].name : 'Venta directa');
 
 // Estadísticas de un alumno (o de las ventas directas si id es null)
@@ -213,7 +215,7 @@ function pickRandom(count) {
 $('student-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const msg = $('student-msg');
-  const name = $('s-name').value.trim();
+  const name = cleanName($('s-name').value);
   const count = Number($('s-count').value);
   const phone = $('s-phone').value.trim();
   if (!name) return setMsg(msg, 'Falta el nombre.', 'error');
@@ -301,7 +303,7 @@ function renderLineChart() {
 
   // El gráfico toma el ancho disponible (en el celular, menos que en la compu)
   const W = Math.max(300, Math.min(640, box.clientWidth || 640));
-  const H = 260, L = W < 480 ? 56 : 64, R = 16, T = 34, B = 34;
+  const H = 260, L = W < 480 ? 76 : 84, R = 16, T = 34, B = 34;
   const yMax = Math.max(total[days - 1], state.goal, 1);
   const x = (i) => L + (days === 1 ? 0 : i / (days - 1) * (W - L - R));
   const y = (v) => T + (1 - v / yMax) * (H - T - B);
@@ -338,16 +340,18 @@ function renderLineChart() {
 function renderBarChart() {
   const box = $('chart-bars');
   box.textContent = '';
-  const rows = Object.keys(state.students).map((id) => ({ name: state.students[id].name, ...statsFor(id) }));
+  const rows = Object.keys(state.students).map((id) => ({ name: cleanName(state.students[id].name) || '(sin nombre)', ...statsFor(id) }));
   const direct = statsFor(null);
   if (direct.sold) rows.push({ name: 'Venta directa', ...direct });
   if (!rows.length) return void (box.textContent = 'Todavía no hay alumnos.');
   rows.sort((a, b) => b.collected - a.collected);
 
   const W = Math.max(300, Math.min(640, box.clientWidth || 640));
+  // En el celular el nombre completo va arriba de la barra; en la compu, a la izquierda
   const narrow = W < 480;
-  const L = narrow ? 92 : 150, R = narrow ? 118 : 130, ROW = 28, T = 8;
-  const maxName = narrow ? 12 : 20;
+  const L = narrow ? 0 : 150, R = 150, T = 8;
+  const ROW = narrow ? 42 : 28, BAR_Y = narrow ? 20 : 3;
+  const maxName = 22;
   const H = T + rows.length * ROW + 8;
   const max = Math.max(...rows.map((r) => r.collected), 1);
   const scale = (v) => v / max * (W - L - R);
@@ -355,11 +359,17 @@ function renderBarChart() {
   const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Recaudación por alumno' });
   rows.forEach((r, i) => {
     const yy = T + i * ROW;
-    const name = r.name.length > maxName ? r.name.slice(0, maxName - 1) + '…' : r.name;
-    svg.append(svgEl('text', { x: L - 8, y: yy + 16, 'text-anchor': 'end', 'font-size': 12, fill: '#374151' }, name));
-    svg.append(svgEl('rect', { x: L, y: yy + 3, width: scale(r.collected), height: 18, fill: COLOR_PAID }));
-    svg.append(svgEl('text', { x: L + scale(r.collected) + 6, y: yy + 16, 'font-size': 12, fill: '#374151' },
-      `${money(r.collected)} · ${r.sold}/${r.assigned || r.sold}`));
+    const label = `${money(r.collected)} · ${r.sold}/${r.assigned || r.sold}`;
+    if (narrow) {
+      svg.append(svgEl('text', { x: 0, y: yy + 13, 'font-size': 13, 'font-weight': 600, fill: '#374151' }, r.name));
+    } else {
+      const name = r.name.length > maxName ? r.name.slice(0, maxName - 1) + '…' : r.name;
+      const t = svgEl('text', { x: L - 8, y: yy + 16, 'text-anchor': 'end', 'font-size': 12, fill: '#374151' }, name);
+      t.append(svgEl('title', {}, r.name));
+      svg.append(t);
+    }
+    svg.append(svgEl('rect', { x: L, y: yy + BAR_Y, width: scale(r.collected), height: 18, fill: COLOR_PAID }));
+    svg.append(svgEl('text', { x: L + scale(r.collected) + 6, y: yy + BAR_Y + 13, 'font-size': 12, fill: '#374151' }, label));
   });
   box.append(svg);
 }
